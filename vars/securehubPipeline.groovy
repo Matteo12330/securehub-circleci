@@ -3,7 +3,7 @@ def call(Map config) {
     def isPR   = env.CHANGE_ID != null
     if (isPR || !(branch == 'develop' || branch == 'master' || branch?.startsWith('stage'))) {
         currentBuild.result      = 'NOT_BUILT'
-        currentBuild.description = "Branch '${branch}' ignorada — no requiere pipeline"
+        currentBuild.description = "Branch '${branch}' ignorada"
         return
     }
     pipeline {
@@ -21,6 +21,7 @@ def call(Map config) {
                     checkout scm
                 }
             }
+
             stage('Build & Push Image') {
                 steps {
                     script {
@@ -29,12 +30,13 @@ def call(Map config) {
                 }
             }
             stage('Tag Git') {
-                when {
-                    branch 'master'
-                }
                 steps {
                     script {
-                        tagGitRelease(config)
+                        if (env.BRANCH_NAME == 'master') {
+                            tagGitRelease(config)
+                        } else {
+                            echo "Branch '${env.BRANCH_NAME}' — se omite tag de Git"
+                        }
                     }
                 }
             }
@@ -45,22 +47,23 @@ def call(Map config) {
                     }
                 }
             }
+
         }
         post {
             success {
                 script {
                     echo """
-                    ✔ Pipeline completado exitosamente
-                    Servicio:  ${config.service}
-                    Imagen:    ${config.imageName}:${env.IMAGE_TAG}
-                    Ambiente:  ${env.BUILD_ENV}
-                    Namespace: ${env.KUBE_NAMESPACE}
+                    ✔ Pipeline completado
+                    Servicio:   ${config.service}
+                    Imagen:     ${config.imageName}:${env.IMAGE_TAG}
+                    Ambiente:   ${env.BUILD_ENV}
+                    Namespace:  ${env.KUBE_NAMESPACE}
                     Manifiesto: ${env.MANIFEST_PATH}/deployment.yaml
                     """
                 }
             }
             failure {
-                echo "✘ Pipeline falló — revisa los logs para más detalles."
+                echo "✘ Pipeline falló — revisa los logs."
             }
             always {
                 bat 'if exist gitops-repo rmdir /s /q gitops-repo'
